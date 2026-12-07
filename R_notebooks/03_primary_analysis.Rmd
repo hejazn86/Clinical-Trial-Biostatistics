@@ -17,6 +17,8 @@ library(tidyr)
 library(tidyverse)
 library(dplyr)
 library(gt)
+library(scales)
+library(patchwork)
 
 ```
 
@@ -29,6 +31,60 @@ trial_data <- read.csv(
   "C:/Users/39351/github/clinical-Trial-Biostatistics/data/simulated/clinical_trial_data.csv",
   stringsAsFactors = FALSE
 )
+
+```
+
+
+## Consistent visualization theme and colours
+
+```{r}
+
+# Consistent treatment colours
+treatment_colours <- c(
+  "Control" = "#8493A8",
+  "New treatment" = "#168C87"
+)
+
+# Consistent plot theme
+clinical_theme <- theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(
+      size = 16,
+      face = "bold",
+      colour = "#243447"
+    ),
+    plot.subtitle = element_text(
+      size = 10,
+      colour = "#64748B"
+    ),
+    plot.caption = element_text(
+      size = 9,
+      colour = "#64748B",
+      hjust = 0
+    ),
+    axis.title = element_text(
+      colour = "#334155",
+      face = "bold"
+    ),
+    axis.text = element_text(
+      colour = "#475569"
+    ),
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_line(
+      colour = "#E8EDF2",
+      linewidth = 0.4
+    ),
+    legend.position = "top",
+    plot.title.position = "plot",
+    panel.background = element_rect(
+      fill = "white",
+      colour = NA
+    ),
+    plot.background = element_rect(
+      fill = "white",
+      colour = NA
+    )
+  )
 
 ```
 

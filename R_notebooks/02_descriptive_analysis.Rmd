@@ -16,6 +16,10 @@ knitr::opts_chunk$set(echo = TRUE)
 library(ggplot2)
 library(tidyr)
 library(tidyverse)
+library(dplyr)
+library(gt)
+library(scales)
+library(patchwork)
 
 ```
 
@@ -41,6 +45,61 @@ table(trial_data$treatment)
 ```
 
 
+## Consistent visualization theme and colours
+
+```{r}
+
+# Consistent treatment colours
+treatment_colours <- c(
+  "Control" = "#8493A8",
+  "New treatment" = "#168C87"
+)
+
+# Consistent plot theme
+clinical_theme <- theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(
+      size = 16,
+      face = "bold",
+      colour = "#243447"
+    ),
+    plot.subtitle = element_text(
+      size = 10,
+      colour = "#64748B"
+    ),
+    plot.caption = element_text(
+      size = 9,
+      colour = "#64748B",
+      hjust = 0
+    ),
+    axis.title = element_text(
+      colour = "#334155",
+      face = "bold"
+    ),
+    axis.text = element_text(
+      colour = "#475569"
+    ),
+    panel.grid.minor = element_blank(),
+    panel.grid.major = element_line(
+      colour = "#E8EDF2",
+      linewidth = 0.4
+    ),
+    legend.position = "top",
+    plot.title.position = "plot",
+    panel.background = element_rect(
+      fill = "white",
+      colour = NA
+    ),
+    plot.background = element_rect(
+      fill = "white",
+      colour = NA
+    )
+  )
+
+```
+
+
+
 ## Mean age by treatment group
 
 ```{r}
@@ -63,6 +122,8 @@ ggplot(trial_data, aes(x = treatment, y = age, fill = treatment)) +
 
 ```
 
+
+
 ## Gender by treatment group
 
 ```{r}
@@ -83,6 +144,8 @@ ggplot(trial_data, aes(x = treatment, fill = sex)) +
 ```
 
 
+
+
 ## Baseline LDL by treatment group
 
 ```{r}
@@ -94,18 +157,41 @@ aggregate(
 )
 
 
-ggplot(trial_data, aes(
-  x = treatment,
-  y = baseline_ldl,
-  fill = treatment
-)) +
-  geom_boxplot(alpha = 0.8, show.legend = FALSE) +
-  labs(
-    title = "Baseline LDL cholesterol by treatment group",
-    x = "Treatment group",
-    y = "Baseline LDL (mg/dL)"
+ggplot(
+  trial_data,
+  aes(
+    x = treatment,
+    y = baseline_ldl,
+    fill = treatment
+  )
+) +
+  geom_violin(
+    alpha = 0.25,
+    colour = NA,
+    width = 0.8
   ) +
-  theme_minimal()
+  geom_boxplot(
+    width = 0.16,
+    outlier.shape = NA,
+    alpha = 0.9
+  ) +
+  geom_jitter(
+    aes(colour = treatment),
+    width = 0.08,
+    alpha = 0.20,
+    size = 1
+  ) +
+  scale_fill_manual(values = treatment_colours) +
+  scale_colour_manual(values = treatment_colours) +
+  labs(
+    title = "Baseline LDL cholesterol distribution",
+    subtitle = "Distribution of LDL levels before randomisation",
+    x = NULL,
+    y = "LDL cholesterol (mg/dL)",
+    caption = "Each point represents one participant."
+  ) +
+  clinical_theme +
+  theme(legend.position = "none")
 
 
 ```
@@ -160,18 +246,39 @@ aggregate(
 )
 
 
-ggplot(trial_data, aes(
-  x = treatment,
-  y = ldl_reduction,
-  fill = treatment
-)) +
-  geom_boxplot(alpha = 0.8, show.legend = FALSE) +
+ggplot(
+  trial_data,
+  aes(
+    x = treatment,
+    y = ldl_reduction,
+    fill = treatment
+  )
+) +
+  geom_violin(
+    alpha = 0.25,
+    colour = NA
+  ) +
+  geom_boxplot(
+    width = 0.15,
+    outlier.shape = NA
+  ) +
+  geom_jitter(
+    aes(colour = treatment),
+    width = 0.08,
+    alpha = 0.18,
+    size = 1
+  ) +
+  scale_fill_manual(values = treatment_colours) +
+  scale_colour_manual(values = treatment_colours) +
   labs(
     title = "LDL cholesterol reduction at week 12",
-    x = "Treatment group",
-    y = "LDL reduction (mg/dL)"
+    subtitle = "Comparison between randomised treatment groups",
+    x = NULL,
+    y = "LDL reduction (mg/dL)",
+    caption = "Higher positive values indicate greater LDL reduction."
   ) +
-  theme_minimal()
+  clinical_theme +
+  theme(legend.position = "none")
 
 
 ```
@@ -187,6 +294,48 @@ aggregate(
   data = trial_data,
   FUN = sd
 )
+
+```
+
+
+
+## Baseline versus week-12 LDL
+
+```{r}
+
+ggplot(
+  trial_data,
+  aes(
+    x = baseline_ldl,
+    y = week12_ldl,
+    colour = treatment
+  )
+) +
+  geom_point(
+    alpha = 0.55,
+    size = 2
+  ) +
+  geom_smooth(
+    method = "lm",
+    se = FALSE,
+    linewidth = 1
+  ) +
+  geom_abline(
+    intercept = 0,
+    slope = 1,
+    linetype = "dashed",
+    colour = "#94A3B8"
+  ) +
+  scale_colour_manual(values = treatment_colours) +
+  labs(
+    title = "LDL cholesterol: baseline versus week 12",
+    subtitle = "Relationship between baseline and follow-up measurements",
+    x = "Baseline LDL (mg/dL)",
+    y = "Week-12 LDL (mg/dL)",
+    colour = "Treatment group",
+    caption = "Dashed line represents no change from baseline."
+  ) +
+  clinical_theme
 
 ```
 
