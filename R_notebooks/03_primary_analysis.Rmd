@@ -1,12 +1,31 @@
 ---
-title: "03_Primary_analysis"
+title: "Clinical Trial: Biostatistical Analysis"
+subtitle: "Effect of a new lipid-lowering treatment on LDL cholesterol"
 author: "Hejaz Navaser"
 date: "`r Sys.Date()`"
-output: html_document
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: true
+    theme: flatly
+    code_folding: hide
+    df_print: paged
+
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = "center",
+  fig.width = 9,
+  fig.height = 5,
+  dpi = 300
+)
+
 ```
 
 ##Libraries
@@ -28,7 +47,7 @@ library(patchwork)
 ```{r}
 
 trial_data <- read.csv(
-  "C:/Users/39351/github/clinical-Trial-Biostatistics/data/simulated/clinical_trial_data.csv",
+  "/data/simulated/clinical_trial_data.csv",
   stringsAsFactors = FALSE
 )
 
@@ -311,31 +330,61 @@ results_table <- bind_rows(
 
 
 results_table %>%
+  mutate(
+    `Mean difference (95% CI)` = sprintf(
+      "%.2f (%.2f to %.2f)",
+      Estimate,
+      Lower_CI,
+      Upper_CI
+    ),
+    `P-value` = ifelse(
+      P_value < 0.001,
+      "<0.001",
+      sprintf("%.3f", P_value)
+    )
+  ) %>%
+  select(
+    Analysis,
+    `Mean difference (95% CI)`,
+    `P-value`
+  ) %>%
   gt() %>%
   tab_header(
-    title = "Treatment Effect on LDL Cholesterol",
-    subtitle = "Randomised clinical trial — 12-week follow-up"
+    title = md("**Treatment effect on LDL cholesterol**"),
+    subtitle = "Primary and supporting analyses — 12-week follow-up"
   ) %>%
   cols_label(
     Analysis = "Analysis",
-    Estimate = "Mean difference (mg/dL)",
-    Lower_CI = "95% CI lower",
-    Upper_CI = "95% CI upper",
-    P_value = "P-value"
+    `Mean difference (95% CI)` = "Mean difference (95% CI), mg/dL",
+    `P-value` = "P-value"
   ) %>%
-  fmt_number(
-    columns = c(Estimate, Lower_CI, Upper_CI),
-    decimals = 2
+  tab_style(
+    style = cell_text(
+      weight = "bold",
+      # colour = "#168C87"
+    ),
+    locations = cells_body(
+      columns = `Mean difference (95% CI)`,
+      rows = Analysis == "Adjusted: week-12 LDL (ANCOVA)"
+    )
   ) %>%
-  fmt_number(
-    columns = P_value,
-    decimals = 3
+  tab_options(
+    table.font.names = "Arial",
+    table.font.size = 13,
+    heading.title.font.size = 18,
+    heading.subtitle.font.size = 11,
+    column_labels.background.color = "#243447",
+    column_labels.font.weight = "bold",
+    # column_labels.font.color = "white",
+    table.border.top.color = "#243447",
+    table.border.bottom.color = "#243447",
+    row.striping.background_color = "#F3F6F9"
   ) %>%
   tab_source_note(
     source_note = paste(
       "Negative differences favour the new treatment.",
-      "Unadjusted comparison uses Welch's t-test.",
-      "The ANCOVA model adjusts for baseline LDL."
+      "ANCOVA adjusts for baseline LDL.",
+      "Unadjusted analysis uses Welch's t-test."
     )
   )
 
@@ -350,39 +399,234 @@ It displays the **estimated treatment difference** and its 95% confidence interv
 
 ```{r}
 
-ggplot(results_table, aes(y = Analysis, x = Estimate)) +
-
+ggplot(
+  results_table,
+  aes(
+    x = Estimate,
+    y = Analysis
+  )
+) +
   geom_vline(
     xintercept = 0,
     linetype = "dashed",
-    colour = "darkred"
+    colour = "#94A3B8",
+    linewidth = 0.7
   ) +
-
   geom_segment(
     aes(
       x = Lower_CI,
       xend = Upper_CI,
       yend = Analysis
     ),
-    linewidth = 1
+    linewidth = 1.2,
+    colour = "#168C87"
   ) +
-
-  geom_point(size = 3) +
-
+  geom_point(
+    size = 4,
+    colour = "#243447"
+  ) +
   labs(
-    title = "Estimated treatment effects on LDL cholesterol",
+    title = "Estimated treatment effects",
     subtitle = "Mean difference and 95% confidence intervals",
-    x = "Mean difference (mg/dL): new treatment minus control",
+    x = "Mean difference (mg/dL)",
     y = NULL,
     caption = paste(
       "Negative values favour the new treatment.",
-      "The two estimates concern different outcome definitions."
+      "The two analyses use different outcome definitions."
     )
   ) +
-
-  theme_minimal(base_size = 12)
+  clinical_theme +
+  theme(
+    axis.text.y = element_text(
+      face = "bold",
+      size = 10
+    )
+  )
   
 ```
 
 
+```{r}
 
+# Extract model diagnostics
+diagnostic_data <- data.frame(
+  fitted = fitted(ancova_model),
+  residuals = residuals(ancova_model),
+  standardised_residuals = rstandard(ancova_model),
+  leverage = hatvalues(ancova_model),
+  cooks_distance = cooks.distance(ancova_model)
+)
+
+head(diagnostic_data)
+
+
+```
+##Create the four diagnostic plots
+
+### Plot 1 — Residuals versus fitted values
+(To investigate linearity and constant residual variance)
+
+```{r}
+
+p1 <- ggplot(
+  diagnostic_data,
+  aes(x = fitted, y = residuals)
+) +
+  geom_point(
+    colour = "#168C87",
+    alpha = 0.55,
+    size = 2
+  ) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    colour = "#D97757",
+    linewidth = 1
+  ) +
+  geom_hline(
+    yintercept = 0,
+    linetype = "dashed",
+    colour = "#8493A8"
+  ) +
+  labs(
+    title = "Residuals versus fitted values",
+    subtitle = "Checking model form and residual spread",
+    x = "Fitted week-12 LDL (mg/dL)",
+    y = "Residuals (mg/dL)"
+  ) +
+  clinical_theme
+
+# p1
+
+```
+
+
+### Plot 2 — Normal Q-Q plot
+(To investigate whether the residuals are approximately normally distributed)
+
+```{r}
+
+p2 <- ggplot(
+  diagnostic_data,
+  aes(sample = standardised_residuals)
+) +
+  stat_qq(
+    colour = "#168C87",
+    alpha = 0.65,
+    size = 2
+  ) +
+  stat_qq_line(
+    colour = "#D97757",
+    linewidth = 1
+  ) +
+  labs(
+    title = "Normal Q-Q plot",
+    subtitle = "Assessment of residual normality",
+    x = "Theoretical quantiles",
+    y = "Observed quantiles"
+  ) +
+  clinical_theme
+
+# p2
+
+```
+
+
+
+### Plot 3 — Scale-location plot
+(To investigate whether residual variance is constant across fitted values)
+
+```{r}
+p3 <- ggplot(
+  diagnostic_data,
+  aes(
+    x = fitted,
+    y = sqrt(abs(standardised_residuals))
+  )
+) +
+  geom_point(
+    colour = "#168C87",
+    alpha = 0.55,
+    size = 2
+  ) +
+  geom_smooth(
+    method = "loess",
+    se = FALSE,
+    colour = "#D97757",
+    linewidth = 1
+  ) +
+  labs(
+    title = "Scale-location plot",
+    subtitle = "Assessment of residual variance",
+    x = "Fitted week-12 LDL (mg/dL)",
+    y = "√|Standardised residuals|"
+  ) +
+  clinical_theme
+
+# p3
+
+```
+
+
+### Plot 4 — Residuals versus leverage
+(To identify observations that might have an unusually large influence on the model)
+
+
+```{r}
+
+p4 <- ggplot(
+  diagnostic_data,
+  aes(
+    x = leverage,
+    y = standardised_residuals,
+    size = cooks_distance
+  )
+) +
+  geom_point(
+    colour = "#168C87",
+    alpha = 0.6
+  ) +
+  geom_hline(
+    yintercept = c(-2, 2),
+    linetype = "dashed",
+    colour = "#D97757"
+  ) +
+  labs(
+    title = "Residuals versus leverage",
+    subtitle = "Identifying potentially influential observations",
+    x = "Leverage",
+    y = "Standardised residuals",
+    size = "Cook's distance"
+  ) +
+  clinical_theme
+
+# p4
+  
+```  
+
+
+
+## Display the 4 diagnostic figures
+
+```{r}
+
+diagnostic_panel <- (p1 + p2) / (p3 + p4) +
+  plot_annotation(
+    title = "ANCOVA model diagnostics",
+    subtitle = "New lipid-lowering treatment versus standard treatment",
+    theme = theme(
+      plot.title = element_text(
+        size = 15,
+        face = "bold",
+        colour = "#243447"
+      ),
+      plot.subtitle = element_text(
+        size = 10,
+        colour = "#64748B"
+      )
+    )
+  )
+
+diagnostic_panel
+
+```

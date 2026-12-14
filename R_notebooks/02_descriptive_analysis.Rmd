@@ -29,7 +29,7 @@ library(patchwork)
 ```{r}
 
 trial_data <- read.csv(
-  "C:/Users/39351/github/clinical-Trial-Biostatistics/data/simulated/clinical_trial_data.csv",
+  "/data/simulated/clinical_trial_data.csv",
   stringsAsFactors = FALSE
 )
 
