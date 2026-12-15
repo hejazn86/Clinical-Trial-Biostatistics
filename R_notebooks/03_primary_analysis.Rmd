@@ -38,6 +38,8 @@ library(dplyr)
 library(gt)
 library(scales)
 library(patchwork)
+library(sandwich)
+library(lmtest)
 
 ```
 
@@ -628,5 +630,64 @@ diagnostic_panel <- (p1 + p2) / (p3 + p4) +
   )
 
 diagnostic_panel
+
+```
+
+### Test homogeneity of regression slopes 
+(by comparing the ANCOVA model and the Interaction model)
+
+```{r}
+# interaction model
+interaction_model <- lm(
+  week12_ldl ~ treatment * baseline_ldl,
+  data = trial_data
+)
+
+summary(interaction_model)
+
+```
+
+```{r}
+
+anova(
+  ancova_model,
+  interaction_model
+)
+
+
+```
+
+```{r}
+
+interaction_summary <- summary(interaction_model)
+
+interaction_coefficient <- coef(interaction_model)[
+  "treatmentNew treatment:baseline_ldl"
+]
+
+interaction_ci <- confint(
+  interaction_model,
+  "treatmentNew treatment:baseline_ldl"
+)
+
+interaction_coefficient
+interaction_ci
+
+```
+
+### Robust Standard Errors
+
+```{r}
+
+robust_results <- coeftest(
+  ancova_model,
+  vcov. = vcovHC(
+    ancova_model,
+    type = "HC3"
+  )
+)
+
+robust_results
+
 
 ```
