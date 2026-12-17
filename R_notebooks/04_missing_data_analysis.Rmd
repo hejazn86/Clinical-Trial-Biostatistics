@@ -1,0 +1,239 @@
+---
+title: "Clinical Trial: Biostatistical Analysis"
+subtitle: "Effect of a new lipid-lowering treatment on LDL cholesterol"
+author: "Hejaz Navaser"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: true
+    theme: flatly
+    code_folding: hide
+    df_print: paged
+
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.align = "center",
+  fig.width = 9,
+  fig.height = 5,
+  dpi = 300
+)
+
+```
+
+
+### Load required Libraries
+
+```{r}
+
+library(dplyr)
+library(ggplot2)
+library(tidyr)
+library(naniar)
+library(mice)
+library(gt)
+
+```
+
+
+### Import the data
+
+```{r}
+
+trial_data_complete <- read.csv(
+  "C:/Users/39351/github/clinical-Trial-Biostatistics/data/simulated/clinical_trial_data.csv",
+  stringsAsFactors = FALSE
+)
+
+# Convert categorical variables to factors
+
+trial_data_complete <- trial_data_complete %>%
+  mutate(
+    treatment = factor(
+      treatment,
+      levels = c("Control", "New treatment")
+    ),
+    sex = factor(sex)
+  )
+
+
+# Check dataset dimensions
+
+dim(trial_data_complete)
+
+
+# Inspect variables
+
+str(trial_data_complete)
+
+
+# Confirming that the original dataset has no missing values
+
+colSums(is.na(trial_data_complete))
+
+
+```
+
+
+
+### Generating three datasets with missing outcomes
+
+```{r}
+
+set.seed(2027)
+
+
+# MCAR: Randomly remove 15% of week-12 LDL measurements
+
+trial_mcar <- trial_data_complete
+
+mcar_missing <- sample(
+  1:nrow(trial_mcar),
+  size = round(0.15 * nrow(trial_mcar))
+)
+
+trial_mcar$week12_ldl[mcar_missing] <- NA
+
+
+
+
+# MAR: Missingness depends on observed baseline LDL
+
+trial_mar <- trial_data_complete
+
+mar_probability <- plogis(
+  -3 + 0.025 * (trial_mar$baseline_ldl - 150)
+)
+
+mar_missing <- rbinom(
+  nrow(trial_mar),
+  size = 1,
+  prob = mar_probability
+)
+
+trial_mar$week12_ldl[mar_missing == 1] <- NA
+
+
+
+
+# MNAR: Missingness depends on the actual week-12 LDL
+
+trial_mnar <- trial_data_complete
+
+mnar_probability <- plogis(
+  -3 + 0.04 * (trial_mnar$week12_ldl - 110)
+)
+
+mnar_missing <- rbinom(
+  nrow(trial_mnar),
+  size = 1,
+  prob = mnar_probability
+)
+
+trial_mnar$week12_ldl[mnar_missing == 1] <- NA
+
+
+```
+
+
+
+
+### Compare The Missingness Percentages
+
+
+```{r}
+
+
+missing_summary <- data.frame(
+  Dataset = c("Complete", "MCAR", "MAR", "MNAR"),
+  Missing = c(
+    sum(is.na(trial_data_complete$week12_ldl)),
+    sum(is.na(trial_mcar$week12_ldl)),
+    sum(is.na(trial_mar$week12_ldl)),
+    sum(is.na(trial_mnar$week12_ldl))
+  ),
+  Total = nrow(trial_data_complete)
+) %>%
+  mutate(
+    Missing_Percentage = 100 * Missing / Total
+  )
+
+
+
+missing_summary %>%
+  gt() %>%
+  tab_header(
+    title = "Missing Week-12 LDL Measurements",
+    subtitle = "Comparison across simulated missing-data mechanisms"
+  ) %>%
+  fmt_number(
+    columns = Missing_Percentage,
+    decimals = 1
+  ) %>%
+  cols_label(
+    Dataset = "Dataset",
+    Missing = "Missing observations",
+    Total = "Total participants",
+    Missing_Percentage = "Missing (%)"
+  )
+
+
+```
+
+
+
+### Display the Missingness
+
+```{r}
+
+
+missing_plot <- bind_rows(
+  trial_mcar %>% mutate(Dataset = "MCAR"),
+  trial_mar %>% mutate(Dataset = "MAR"),
+  trial_mnar %>% mutate(Dataset = "MNAR")
+) %>%
+  mutate(
+    Missing_Status = ifelse(
+      is.na(week12_ldl),
+      "Missing",
+      "Observed"
+    )
+  ) %>%
+  count(Dataset, Missing_Status) %>%
+  group_by(Dataset) %>%
+  mutate(
+    Percentage = 100 * n / sum(n)
+  ) %>%
+  ggplot(
+    aes(
+      x = Dataset,
+      y = Percentage,
+      fill = Missing_Status
+    )
+  ) +
+  geom_col(width = 0.65) +
+  scale_fill_manual(
+    values = c(
+      "Observed" = "#168C87",
+      "Missing" = "#D97757"
+    )
+  ) +
+  labs(
+    title = "Missingness Across Simulated Datasets",
+    x = NULL,
+    y = "Participants (%)",
+    fill = NULL
+  ) +
+  clinical_theme
+
+missing_plot
+
+
+```
